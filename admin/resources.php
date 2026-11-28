@@ -162,7 +162,7 @@ require __DIR__ . '/_header.php';
 </section>
 
 <section class="admin-panel" id="resources-list">
-    <div class="panel-heading"><div><span>Resource library</span><h2>Uploaded files</h2></div><a href="<?= e('/admin/resources?'.http_build_query(['format'=>'csv','q'=>$search,'category'=>$category,'type'=>$fileType])) ?>">Download CSV</a></div>
+    <div class="panel-heading"><div><span>Resource library</span><h2>Uploaded files</h2></div><?php Lists::csvLink('/admin/resources?'.http_build_query(['format'=>'csv','q'=>$search,'category'=>$category,'type'=>$fileType])); ?></div>
     <form class="admin-form-panel resource-filters" action="/admin/resources#resources-list" method="get" role="search" aria-label="Search uploaded files">
         <label>Title<input name="q" type="search" value="<?= e($search) ?>" maxlength="255" placeholder="Search by full or partial title"></label>
         <label>Category<select name="category"><option value="">All categories</option>
