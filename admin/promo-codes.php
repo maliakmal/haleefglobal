@@ -111,7 +111,7 @@ require __DIR__ . '/_header.php';
 <section class="admin-panel">
     <div class="panel-heading"><h2>All codes</h2><a href="/admin/promo-codes">New promo code</a></div>
     <form class="admin-list-filter" method="get"><label>Search codes<input type="search" name="q" value="<?= e(Lists::query()) ?>"></label>
-        <button type="submit">Filter</button><a href="/admin/promo-codes?<?= e(http_build_query(['format'=>'csv','q'=>Lists::query()])) ?>">Download CSV</a>
+        <button type="submit">Filter</button><?php Lists::csvLink('/admin/promo-codes?'.http_build_query(['format'=>'csv','q'=>Lists::query()])); ?>
     </form>
     <?php if (!$rows): ?><p>No matching codes.</p><?php endif; ?>
     <?php foreach ($rows as $row): ?>
