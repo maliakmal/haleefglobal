@@ -89,3 +89,4 @@ $navGroups = [
     <?php endforeach; ?>
     <?php $navLink(['/admin/resources', 'Resources', 'resources'], 'admin-nav-root'); ?>
 </nav>
+<?php return $navIcon; ?>
