@@ -340,6 +340,8 @@ php bin/smoke-email-migration.php
 php -r 'require "includes/bootstrap.php"; Haleef\Support\Database::connection()->exec("UPDATE training_editions SET capacity=NULL WHERE id=1");'
 [[ "$(status /admin/promo-codes)" == 302 ]]
 get admin /admin/promo-codes >"$tmp/promo-admin"
+grep -Fq '/assets/css/admin-communications.css?v=2' "$tmp/promo-admin"
+grep -Fq '<button type="submit">Filter</button>' "$tmp/promo-admin"
 grep -Fq 'href="/admin/promo-codes" aria-current="page"' "$tmp/promo-admin"
 grep -Fq 'aria-label="Learning Console"' "$tmp/promo-admin"
 grep -Fq 'Bookings &amp; payments' "$tmp/promo-admin"
