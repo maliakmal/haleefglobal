@@ -70,6 +70,12 @@ submit() {
     fi
 }
 token="$(get admin /admin/login | csrf)"
+get visitor /about >"$tmp/about-page"
+grep -Fq 'Purpose before production.' "$tmp/about-page"
+if grep -Fq -e 'id="founder"' -e 'Fahd Ali Akmal' "$tmp/about-page"; then
+  printf 'The temporary About-page founder panel hide is not in effect.\n' >&2
+  exit 1
+fi
 get visitor /contact >"$tmp/contact-form"
 grep -Fq 'Haleef Global FZC LLC' "$tmp/contact-form"
 grep -Fq 'Office BC-878846, 26th Floor' "$tmp/contact-form"
