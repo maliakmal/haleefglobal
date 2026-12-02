@@ -87,6 +87,7 @@ require __DIR__ . '/includes/header.php';
     </div>
 </section>
 
+<?php if (false): // Temporarily hide the homepage founder panel. ?>
 <section class="founder section">
     <div class="container founder-grid">
         <div class="founder-image-wrap">
@@ -103,6 +104,8 @@ require __DIR__ . '/includes/header.php';
         </div>
     </div>
 </section>
+
+<?php endif; ?>
 
 <section class="models section">
     <div class="container">
