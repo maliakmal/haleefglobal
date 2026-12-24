@@ -3,7 +3,7 @@ declare(strict_types=1);
 
 namespace Haleef\Orders;
 
-use Haleef\Payments\PaymentMethodRegistry;
+use Haleef\Payments\{PaymentMethodRegistry, StripeCheckout};
 use Haleef\Support\Database;
 use Haleef\Training\Editorial;
 use PDO;
@@ -41,6 +41,7 @@ final class OrderService
             if (!$lockedEdition || $lockedEdition['registration_status'] !== 'open' || $lockedEdition['publication_status'] !== 'published' || $lockedEdition['training_status'] !== 'published' || Editorial::ended($lockedEdition)) {
                 throw new RuntimeException('Registration for this edition has closed.');
             }
+            if (!PaymentMethodRegistry::allows($lockedEdition,$paymentCode)) throw new RuntimeException('This payment method is not available for this edition.');
             $unitCents = Delegates::cents((string)$lockedEdition['price']);
             $subtotalCents = $unitCents * $quantity;
             if ($subtotalCents > 999999999999) throw new RuntimeException('This group total is too large. Please contact Haleef to book.');
@@ -54,6 +55,9 @@ final class OrderService
                 }
             }
             $totalCents = $subtotalCents - ($promo['discount'] ?? 0);
+            if ($paymentCode==='stripe' && ($totalCents < 1 || $totalCents > 99999999)) {
+                throw new RuntimeException('This booking total is not available for card payment. Choose bank transfer if available or contact Haleef.');
+            }
             $amount = PromoCodes::amount($totalCents);
             $edition['currency'] = $lockedEdition['currency'];
             if ($lockedEdition['capacity'] !== null) {
@@ -61,9 +65,9 @@ final class OrderService
                     "SELECT COUNT(*) FROM registrations r
                      INNER JOIN orders o ON o.id = r.order_id
                      WHERE r.edition_id = ? AND r.status <> 'cancelled'
-                       AND (o.status IN ('paid','partially_refunded') OR o.payment_due_at IS NULL OR o.payment_due_at >= NOW())"
+                       AND (o.status IN ('paid','partially_refunded') OR o.payment_due_at IS NULL OR o.payment_due_at >= ?)"
                 );
-                $seatStatement->execute([$edition['id']]);
+                $seatStatement->execute([$edition['id'],date('Y-m-d H:i:s')]);
                 if ((int) $seatStatement->fetchColumn() + $quantity > (int) $lockedEdition['capacity']) {
                     throw new RuntimeException('There are not enough seats for your group. Reduce the number of delegates or contact Haleef.');
                 }
@@ -76,6 +80,9 @@ final class OrderService
             $paymentDue = $standardDue < $courseDeadline ? $standardDue : $courseDeadline;
             if ($paymentDue <= $now) {
                 $paymentDue = $now->modify('+2 hours');
+            }
+            if ($paymentCode==='stripe') {
+                $paymentDue = $now->modify('+75 minutes'); // 60-minute Checkout session plus webhook grace.
             }
 
             $temporary = 'TMP-' . bin2hex(random_bytes(10));
@@ -95,6 +102,7 @@ final class OrderService
             }
             $orderNumber = sprintf('HL-%s-%06d', date('Y'), $orderId);
             $pdo->prepare('UPDATE orders SET order_number = ? WHERE id = ?')->execute([$orderNumber, $orderId]);
+            if ($paymentCode==='stripe') StripeCheckout::reserve($pdo,$orderId,$now->getTimestamp());
 
             $attendeeStatement = $pdo->prepare(
                 'INSERT INTO attendees (name, email, phone, company_name, job_title, first_name, surname) VALUES (?, ?, ?, ?, ?, ?, ?)'
@@ -157,12 +165,14 @@ final class OrderService
                     CASE WHEN o.status='paid' AND e.delivery_mode IN ('online','hybrid')
                          AND EXISTS (SELECT 1 FROM registrations r WHERE r.order_id=o.id AND r.status IN ('confirmed','attended'))
                          THEN e.zoom_url ELSE NULL END AS attendee_zoom_url,
-                    t.title AS training_title, t.slug AS training_slug, b.name AS brand_name, i.invoice_number, i.payment_snapshot
+                    t.title AS training_title, t.slug AS training_slug, b.name AS brand_name, i.invoice_number, i.payment_snapshot,
+                    sc.review_reason AS stripe_review_reason
              FROM orders o
              INNER JOIN training_editions e ON e.id = o.edition_id
              INNER JOIN trainings t ON t.id = e.training_id
              INNER JOIN brands b ON b.id = o.brand_id
              LEFT JOIN order_invoices i ON i.order_id=o.id
+             LEFT JOIN stripe_checkouts sc ON sc.order_id=o.id
              WHERE o.public_token_hash = ? LIMIT 1"
         );
         $statement->execute([hash('sha256', $token)]);

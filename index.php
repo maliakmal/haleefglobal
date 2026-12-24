@@ -77,6 +77,17 @@ if (preg_match('#^training/register/([a-z0-9-]+)$#', $route, $matches)) {
     exit;
 }
 
+if ($route === 'payments/stripe/webhook') {
+    require __DIR__ . '/handlers/stripe-webhook.php';
+    exit;
+}
+
+if (preg_match('#^training/stripe/return/([1-9][0-9]{0,17})$#D', $route, $matches)) {
+    $stripeOrderId = (int)$matches[1];
+    require __DIR__ . '/handlers/stripe-return.php';
+    exit;
+}
+
 if (preg_match('#^training/booking/([a-f0-9]{64})$#', $route, $matches)) {
     $_GET['token'] = $matches[1];
     require __DIR__ . '/training-booking.php';

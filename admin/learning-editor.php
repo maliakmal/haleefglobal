@@ -3,6 +3,7 @@ declare(strict_types=1);
 require dirname(__DIR__) . '/includes/config.php';
 
 use Haleef\Admin\AdminAuth;
+use Haleef\Payments\PaymentMethodRegistry;
 use Haleef\Storage\LocalPublicAssetStorage;
 use Haleef\Support\{Csrf, Database, Flash};
 use Haleef\Training\{Editorial, TrainerProfiles};
@@ -123,6 +124,7 @@ if ($editing && $_SERVER['REQUEST_METHOD'] === 'POST') {
                 'registration_status'=>$choose('registration_status',['closed','open','waitlist']),'currency'=>$choose('currency',array_values($currencies)),
                 'venue_name'=>$p('venue_name'),'venue_address'=>$p('venue_address'),'price'=>$p('price'),'capacity'=>$p('capacity') ?: null,
                 'cpd_points'=>$p('cpd_points') !== '' ? $p('cpd_points') : null,'zoom_url'=>$zoom ?: null,'features'=>json_encode($features, JSON_THROW_ON_ERROR)];
+            if (array_key_exists('payment_policy', $_POST)) $data['payment_policy'] = $choose('payment_policy',array_keys(PaymentMethodRegistry::POLICIES));
         }
         if ($title === '') throw new RuntimeException('Enter a title or name.');
         $data['slug'] = Editorial::slug($pdo, $kind, $p('slug'), $title, $id, $brandId);
@@ -238,6 +240,8 @@ else:
     <div class="admin-form-row"><?php $input('capacity','Capacity','','number','min="1"'); $input('cpd_points','CPD points','','number','min="0" step="0.01"'); ?></div><?php
     $select('publication_status','Page visibility',['draft'=>'Draft','published'=>'Published'],'draft');
     $select('registration_status','Registration',['closed'=>'Closed','open'=>'Open','waitlist'=>'Waitlist'],'closed');
+    $select('payment_policy','Payment options',PaymentMethodRegistry::POLICIES,'inherit');
+    ?><p class="admin-help">An edition can restrict payment options but cannot enable a method disabled in the brand settings.</p><?php
     $input('zoom_url','Zoom attendee join link (paid bookings only)','','url','maxlength="1000" autocomplete="off"');
     ?><fieldset><legend>Edition trainers</legend><p class="admin-help">Select all trainers for this edition. Only published trainer profiles appear on the public page.</p><?php foreach ($trainerOptions as $tid=>$name): ?><label class="check-label"><input type="checkbox" name="trainer_ids[]" value="<?= (int)$tid ?>" <?= in_array((int)$tid,$selected,true)?'checked':'' ?>><?= e($name) ?></label><?php endforeach; ?><a href="/admin/trainers/new">Create trainer profile</a></fieldset>
     <fieldset><legend>Highlights</legend><?php foreach (Editorial::FEATURES as $key=>$feature): ?><label class="check-label"><input type="checkbox" name="features[]" value="<?= e($key) ?>" <?= in_array($key,$features,true)?'checked':'' ?>><?= e($feature[1]) ?></label><?php endforeach; ?></fieldset>

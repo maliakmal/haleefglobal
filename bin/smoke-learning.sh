@@ -7,6 +7,7 @@ base=http://127.0.0.1:8097
 export PUBLIC_STORAGE_PATH="$tmp/public" PRIVATE_STORAGE_PATH="$tmp/private"
 export BANK_TRANSFER_INVOICES_ENABLED=1 INVOICE_ISSUER_NAME='Haleef Example LLC' INVOICE_ISSUER_ADDRESS='Example Street, UAE'
 export REGISTRATION_EMAIL_FROM=registration@example.test BREVO_API_KEY=smoke-never-sent
+export STRIPE_MODE=test STRIPE_SECRET_KEY=sk_test_fixture STRIPE_WEBHOOK_SECRET=whsec_fixture APP_ENV=test APP_URL=https://www.haleefglobal.com
 php bin/migrate.php
 php bin/migrate.php
 BREVO_API_KEY=fixture CONTACT_EMAIL_FROM=verified@example.test AGENDA_EMAIL_FROM=agenda@example.test php -r 'require "includes/config.php"; $input=["name"=>"Test Visitor","email"=>"visitor@example.test","company"=>"Example Org","type"=>"Training","location"=>"Dubai","message"=>"Please tell me about training."]; $assert=static function ($key,$mail) { if ($key!=="fixture" || $mail["sender"]["email"]!=="verified@example.test" || $mail["to"]!==[["email"=>"team@haleefglobal.com"]] || $mail["replyTo"]!==["email"=>"visitor@example.test"] || !str_contains($mail["textContent"],"Please tell me about training.")) throw new RuntimeException("Wrong contact email payload"); }; Haleef\Support\ContactEmail::send($input,SITE_EMAIL,$assert); putenv("CONTACT_EMAIL_FROM="); Haleef\Support\ContactEmail::send($input,SITE_EMAIL,static function ($key,$mail) { if ($mail["sender"]["email"]!=="agenda@example.test") throw new RuntimeException("Sender fallback failed"); });'
@@ -403,4 +404,5 @@ get visitor "$promo_booking" >"$tmp/promo-snapshot"
 grep -Fq '2 delegates · €2,158.20 total' "$tmp/promo-snapshot"
 get admin '/admin/promo-codes?format=csv&q=GROUP10' >"$tmp/promo.csv"
 grep -Fq 'GROUP10,25,Disabled' "$tmp/promo.csv"
+php bin/smoke-stripe.php
 printf 'Learning smoke checks passed.\n'
