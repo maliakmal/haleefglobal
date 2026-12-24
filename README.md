@@ -54,6 +54,8 @@ Run `php bin/expire-unpaid-orders.php` from cron at least hourly. It releases se
 
 ### Stripe card payments (optional)
 
+See the [Stripe activation runbook](docs/STRIPE_RUNBOOK.md) for the Dashboard, server, and edition setup.
+
 - Stripe is disabled by default. **Admin → Payment methods** controls the brand-level switch. **Admin → Editions → Payment options** can inherit those methods or restrict an edition to bank transfer, card, both, or neither. An edition cannot override a disabled brand method. V1 uses card-only Stripe Checkout and a two-decimal currency allowlist.
 - Test on an isolated staging site/database with `APP_ENV=staging`, `STRIPE_MODE=test`, and test keys. Production rejects test-mode checkout. Set `APP_URL` to the site's canonical HTTPS origin. Set `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, and optionally `STRIPE_PAYMENT_ALERT_EMAIL` in server secrets (production: shared `.env`). Do not commit credentials or put them in admin fields. Use a separate production signing secret and live API key when explicitly launching live.
 - In Stripe Workbench, create an HTTPS webhook endpoint at `/payments/stripe/webhook` in the same mode/account as the API key. Use **snapshot** events `checkout.session.completed`, `checkout.session.expired`, `checkout.session.async_payment_succeeded`, and `checkout.session.async_payment_failed`. Only a verified, paid session confirms the booking. Keep delivery enabled for existing checkouts even if you hide Stripe for new bookings.
