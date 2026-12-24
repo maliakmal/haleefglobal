@@ -27,7 +27,9 @@ $currentPage = 'training';
 $instructions = $order['payment_instructions'];
 $isStripe = $order['selected_payment_method'] === 'stripe';
 $checkoutState = $_GET['checkout'] ?? '';
-$canPayByCard = $isStripe && StripeApi::configured() && $order['status'] === 'pending_payment'
+$canPayByCard = $isStripe && $order['stripe_live_mode'] !== null
+    && (bool)$order['stripe_live_mode'] === (StripeApi::mode() === 'live')
+    && StripeApi::canCheckOutForEdition((int)$order['edition_id']) && $order['status'] === 'pending_payment'
     && !$order['stripe_review_reason'] && strtotime((string)$order['payment_due_at']) > time();
 $checkoutError = null;
 if ($canPayByCard) {
@@ -48,6 +50,9 @@ if ($canPayByCard) {
 require __DIR__ . '/includes/header.php';
 ?>
 <section class="booking-page"><div class="container booking-card"><div class="booking-status booking-status-<?= e($order['status']) ?>"><span>Booking status</span><strong><?= e(ucwords(str_replace('_', ' ', $order['status']))) ?></strong></div><span class="eyebrow">Booking <?= e($order['order_number']) ?></span><h1><?= e($order['training_title']) ?></h1><p><?= e(date('d M Y', strtotime($order['starts_at']))) ?> – <?= e(date('d M Y', strtotime($order['ends_at']))) ?> · <?= e(\Haleef\Training\Editorial::timezoneLabel($order)) ?></p><p><?= (int)$order['quantity'] ?> <?= (int)$order['quantity'] === 1 ? 'delegate' : 'delegates' ?> · <?= e(\Haleef\Support\MoneyDisplay::format((float)$order['total'],$order['currency'])) ?> total</p>
+<?php if ($isStripe && $order['stripe_live_mode'] !== null && !(bool)$order['stripe_live_mode']): ?>
+<p><strong>Stripe test booking.</strong> No real money is collected.</p>
+<?php endif; ?>
 <?php if ($isStripe && $order['stripe_review_reason']): ?>
 <div class="confirmation-panel"><h2>Your card payment is being reviewed</h2><p>Please don’t pay again. Contact Haleef with your booking reference if you need help.</p></div>
 <?php elseif ($isStripe && $order['status'] === 'pending_payment'): ?>

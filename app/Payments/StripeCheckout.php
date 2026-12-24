@@ -28,6 +28,7 @@ final class StripeCheckout
         try {
             $order = $this->lockedOrder($orderId);
             if (!$order || $order['status'] !== 'pending_payment' || (bool)$order['live_mode'] !== (StripeApi::mode()==='live')
+                || !StripeApi::canCheckOutForEdition((int)$order['edition_id'])
                 || $order['return_origin'] !== StripeApi::origin()
                 || date('Y-m-d H:i:s') >= $order['payment_due_at']) {
                 throw new RuntimeException('This booking is no longer available for card payment.');

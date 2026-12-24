@@ -21,16 +21,19 @@ final class StripePaymentEmails
         $received = $currency . ' ' . number_format($amount/100,2,'.',',');
         $customer = $order['purchaser_email'];
         $ops = self::opsEmail();
+        $sandbox = !(bool)$order['live_mode'];
+        $prefix = $sandbox ? '[Stripe test] ' : '';
+        $note = $sandbox ? "This is a sandbox booking. No real money was collected.\n\n" : '';
         $add = $pdo->prepare('INSERT INTO stripe_payment_email_jobs (payment_id,kind,recipient,subject,body) VALUES (?,?,?,?,?)');
         if ($reason === null) {
-            $add->execute([$payment,'confirmation',$customer,"Haleef payment confirmed — $ref",
-                "We received your card payment of $received. The {$order['quantity']} seat(s) on booking $ref are confirmed.\n\nFor help with your booking, reply to this email."]);
+            $add->execute([$payment,'confirmation',$customer,$prefix . "Haleef payment confirmed — $ref",
+                $note . "We received your card payment of $received. The {$order['quantity']} seat(s) on booking $ref are confirmed.\n\nFor help with your booking, reply to this email."]);
             return;
         }
-        $add->execute([$payment,'customer_review',$customer,"Haleef is reviewing your payment — $ref",
-            "Stripe reported a payment of $received for booking $ref, but we could not automatically confirm the booking. Our team will review it. Please do not pay again."]);
-        $add->execute([$payment,'ops_review',$ops,"Haleef card payment needs review — $ref",
-            "A card payment of $received was recorded for booking $ref (reason: $reason). Review the order in the Haleef admin and reconcile the payment in Stripe before confirming seats or issuing a refund."]);
+        $add->execute([$payment,'customer_review',$customer,$prefix . "Haleef is reviewing your payment — $ref",
+            $note . "Stripe reported a payment of $received for booking $ref, but we could not automatically confirm the booking. Our team will review it. Please do not pay again."]);
+        $add->execute([$payment,'ops_review',$ops,$prefix . "Haleef card payment needs review — $ref",
+            $note . "A card payment of $received was recorded for booking $ref (reason: $reason). Review the order in the Haleef admin and reconcile the payment in Stripe before confirming seats or issuing a refund."]);
     }
 
     public static function process(PDO $pdo, callable $send): int

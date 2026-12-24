@@ -36,7 +36,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $error = $exception->getMessage();
     }
 }
-$statement = $pdo->prepare("SELECT o.*,t.title,e.starts_at,e.ends_at,e.timezone,e.delivery_mode,i.invoice_number FROM orders o INNER JOIN training_editions e ON e.id=o.edition_id INNER JOIN trainings t ON t.id=e.training_id LEFT JOIN order_invoices i ON i.order_id=o.id WHERE o.id=? LIMIT 1");
+$statement = $pdo->prepare("SELECT o.*,t.title,e.starts_at,e.ends_at,e.timezone,e.delivery_mode,i.invoice_number,sc.live_mode AS stripe_live_mode FROM orders o INNER JOIN training_editions e ON e.id=o.edition_id INNER JOIN trainings t ON t.id=e.training_id LEFT JOIN order_invoices i ON i.order_id=o.id LEFT JOIN stripe_checkouts sc ON sc.order_id=o.id WHERE o.id=? LIMIT 1");
 $statement->execute([$orderId]);
 $order = $statement->fetch();
 if (!$order) { http_response_code(404); require dirname(__DIR__) . '/not-found.php'; exit; }
@@ -76,6 +76,9 @@ $adminPageTitle = 'Order ' . $order['order_number'];
 require __DIR__ . '/_header.php';
 ?>
 <?php if ($error): ?><div class="admin-alert admin-alert-error"><?= e($error) ?></div><?php endif; ?>
+<?php if ($order['stripe_live_mode'] !== null && !(bool)$order['stripe_live_mode']): ?>
+<div class="admin-alert">Stripe test booking. No real money was collected.</div>
+<?php endif; ?>
 <div class="order-heading"><div><span class="status status-<?= e($order['status']) ?>"><?= e(str_replace('_',' ',$order['status'])) ?></span><h2><?= e($order['title']) ?></h2><p><?= e(date('d M Y',strtotime($order['starts_at']))) ?> – <?= e(date('d M Y',strtotime($order['ends_at']))) ?> · <?= e($order['timezone']) ?></p></div><div class="order-total"><span>Order total · <?= (int)$order['quantity'] ?> <?= (int)$order['quantity'] === 1 ? 'delegate' : 'delegates' ?></span><strong><?= e(\Haleef\Support\MoneyDisplay::format((float)$order['total'], $order['currency'])) ?></strong><small>Outstanding <?= e(\Haleef\Support\MoneyDisplay::format($outstanding, $order['currency'])) ?></small></div></div>
 <section class="admin-panel"><form class="admin-list-filter" method="get" action="<?= e($listUrl) ?>">
 <label>Order list<select name="list"><?php foreach (['delegates'=>'Delegates','payments'=>'Payments','emails'=>'Registration email jobs'] as $key=>$label): ?><option value="<?= e($key) ?>" <?= $key===$selectedList?'selected':'' ?>><?= e($label) ?></option><?php endforeach; ?></select></label>
