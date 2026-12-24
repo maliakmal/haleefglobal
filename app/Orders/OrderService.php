@@ -166,7 +166,7 @@ final class OrderService
                          AND EXISTS (SELECT 1 FROM registrations r WHERE r.order_id=o.id AND r.status IN ('confirmed','attended'))
                          THEN e.zoom_url ELSE NULL END AS attendee_zoom_url,
                     t.title AS training_title, t.slug AS training_slug, b.name AS brand_name, i.invoice_number, i.payment_snapshot,
-                    sc.review_reason AS stripe_review_reason
+                    sc.review_reason AS stripe_review_reason, sc.live_mode AS stripe_live_mode
              FROM orders o
              INNER JOIN training_editions e ON e.id = o.edition_id
              INNER JOIN trainings t ON t.id = e.training_id

@@ -21,7 +21,7 @@ final class PaymentMethodRegistry
     {
         $policy = $edition['payment_policy'] ?? 'inherit';
         if (!isset(self::ADAPTERS[$code]) || !in_array($policy,['inherit','both',$code],true)) return false;
-        return $code !== 'stripe' || (StripeApi::configured() && StripeApi::supportsCurrency($edition['currency'])
+        return $code !== 'stripe' || (StripeApi::canCheckOutForEdition((int)$edition['id']) && StripeApi::supportsCurrency($edition['currency'])
             && \Haleef\Orders\RegistrationEmail::configured() && (float)$edition['price'] > 0
             && \Haleef\Training\Editorial::date($edition,'starts_at')->getTimestamp() > time()+4500);
     }

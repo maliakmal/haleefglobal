@@ -15,9 +15,6 @@ $expect = static function (bool $ok, string $message): void {
     if (!$ok) throw new RuntimeException($message);
 };
 $pdo = Database::connection();
-putenv('APP_ENV=production');
-$expect(!StripeApi::configured(),'Test-mode checkout must be unavailable in production');
-putenv('APP_ENV=test');
 $registry = new PaymentMethodRegistry();
 $repo = new TrainingRepository();
 $edition = static fn(): array => $repo->findOpenEdition('advanced-learning-2035');
@@ -34,6 +31,30 @@ $delegates = [
     ['first_name'=>'Stripe','surname'=>'Payer','job_title'=>'CEO','phone_region'=>'AE','phone'=>'0500000000','email'=>'stripe-payer@example.test','company'=>'TestCo'],
     ['first_name'=>'Stripe','surname'=>'Guest','job_title'=>'CTO','phone_region'=>'AE','phone'=>'0500000000','email'=>'stripe-guest@example.test','company'=>'TestCo'],
 ];
+putenv('APP_ENV=production');
+putenv('STRIPE_PRODUCTION_TEST_EDITION_ID');
+$expect(!StripeApi::configured(),'Production must refuse Stripe test mode without an explicit edition');
+putenv('STRIPE_PRODUCTION_TEST_EDITION_ID=invalid');
+$expect(!StripeApi::configured(),'An invalid sandbox edition is not an opt-in');
+putenv('STRIPE_PRODUCTION_TEST_EDITION_ID=' . (int)$edition()['id']);
+$expect(StripeApi::configured(),'Production can explicitly opt into a sandbox');
+putenv('STRIPE_SECRET_KEY=sk_live_fixture');
+$expect(!StripeApi::configured(),'Production sandbox must reject a live API key');
+putenv('STRIPE_SECRET_KEY=sk_test_fixture');
+unset($_SESSION['admin_user_id']);
+$expect($codes() === [],'No public access to the production sandbox');
+try {
+    $service->create($edition(),['delegates'=>$delegates,'payment_method'=>'stripe']);
+    throw new LogicException('A guest created a production sandbox order.');
+} catch (RuntimeException $e) {
+    $expect(str_contains($e->getMessage(),'not available for this edition'),'Guest checkout was not blocked by the edition policy');
+}
+$_SESSION['admin_user_id'] = (int)$pdo->query("SELECT id FROM admin_users WHERE email='operator@example.test'")->fetchColumn();
+$expect($codes() === ['stripe'],'An active operator can use the production sandbox');
+$expect(!StripeApi::canCheckOutForEdition((int)$edition()['id']+1),'Sandbox checkout must be limited to the opted-in edition');
+putenv('APP_ENV=test');
+putenv('STRIPE_PRODUCTION_TEST_EDITION_ID');
+unset($_SESSION['admin_user_id']);
 try {
     $service->create($edition(),['delegates'=>$delegates,'payment_method'=>'bank_transfer']);
     throw new LogicException('Server accepted a disallowed bank transfer.');
@@ -81,8 +102,23 @@ $event = static fn(array $order,string $session,string $intent,int $amount): arr
         'currency'=>'eur','amount_total'=>$amount,'payment_intent'=>$intent]],
 ];
 
+putenv('APP_ENV=production');
+putenv('STRIPE_PRODUCTION_TEST_EDITION_ID=' . (int)$edition()['id']);
+$_SESSION['admin_user_id'] = (int)$pdo->query("SELECT id FROM admin_users WHERE email='operator@example.test'")->fetchColumn();
 $order=$new(['promo_code'=>'STRIPE10','promo_rate'=>'10','promo_unit'=>'119900']);
+$operator = $_SESSION['admin_user_id'];
+unset($_SESSION['admin_user_id']);
+try {
+    $checkout->start($order['id'],static fn()=>throw new LogicException('Guest reached the Stripe adapter.'));
+    throw new LogicException('Guest started production sandbox checkout.');
+} catch (RuntimeException $e) {
+    $expect(str_contains($e->getMessage(),'no longer available'),'Production sandbox booking needs an active admin even with the booking URL');
+}
+$_SESSION['admin_user_id'] = $operator;
 $start($order,'cs_test_success',215820);
+putenv('APP_ENV=test');
+putenv('STRIPE_PRODUCTION_TEST_EDITION_ID');
+unset($_SESSION['admin_user_id']);
 $notice=$event($order,'cs_test_success','pi_test_success',215820);
 $expect($deliver($notice,'wrong')===400 && $deliver($notice,'stale')===400,'Reject forged and stale webhook events');
 $unpaid=$notice;
@@ -113,6 +149,7 @@ $expect($read('SELECT review_reason FROM stripe_checkouts WHERE order_id=?',[$ex
 $kinds=[];
 $sent=StripePaymentEmails::process($pdo,static function(array $job) use (&$kinds,$expect): string {
     $payload=RegistrationEmail::payload($job);
+    $expect(str_starts_with($job['subject'],'[Stripe test] ') && str_contains($job['body'],'No real money was collected'),'Sandbox email must be marked as a test');
     $expect(!isset($payload['attachment']) && $payload['tags']===['haleef-payment'],'Payment notification has no invoice attachment');
     $kinds[]=$job['kind'];
     return 'mock-delivery';

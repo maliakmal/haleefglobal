@@ -3,6 +3,7 @@ declare(strict_types=1);
 
 namespace Haleef\Payments;
 
+use Haleef\Admin\AdminAuth;
 use Haleef\Support\Env;
 use RuntimeException;
 
@@ -23,10 +24,25 @@ final class StripeApi
     public static function configured(): bool
     {
         $mode = self::mode();
-        return $mode !== null && ($mode==='live' || in_array(Env::get('APP_ENV'),['local','test','staging'],true))
+        return $mode !== null && ($mode==='live' || in_array(Env::get('APP_ENV'),['local','test','staging'],true)
+                || self::productionTestEditionId() !== null)
             && function_exists('curl_init') && self::origin() !== ''
             && preg_match('/\A(?:sk|rk)_' . $mode . '_[A-Za-z0-9_]+\z/', Env::get('STRIPE_SECRET_KEY') ?? '') === 1
             && self::webhookSecret() !== '';
+    }
+
+    public static function productionTestEditionId(): ?int
+    {
+        if (self::mode() !== 'test' || Env::get('APP_ENV') !== 'production') return null;
+        $id = filter_var(Env::get('STRIPE_PRODUCTION_TEST_EDITION_ID', ''), FILTER_VALIDATE_INT, ['options'=>['min_range'=>1]]);
+        return $id === false ? null : $id;
+    }
+
+    public static function canCheckOutForEdition(int $editionId): bool
+    {
+        if (!self::configured()) return false;
+        $testEdition = self::productionTestEditionId();
+        return $testEdition === null || ($editionId === $testEdition && AdminAuth::user() !== null);
     }
 
     public static function webhookSecret(): string

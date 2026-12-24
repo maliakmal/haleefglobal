@@ -52,6 +52,9 @@ require __DIR__.'/_header.php';
 <section class="admin-panel admin-form-panel admin-narrow">
     <span>Payment adapter</span><h2>Stripe Checkout</h2>
     <p>Mode: <strong><?= e(StripeApi::mode() ?? 'Invalid') ?></strong> · <?= $stripeReady ? 'Server configuration present' : 'Server keys or email sender missing' ?>.</p>
+    <?php if ($testEdition = StripeApi::productionTestEditionId()): ?>
+        <p><strong>Production sandbox:</strong> Stripe is available only to signed-in admins on edition #<?= $testEdition ?>. No real money is collected.</p>
+    <?php endif; ?>
     <p>Configure the keys on the server. The card form is hosted by Stripe; Haleef does not store card details.</p>
     <form method="post"><?= Csrf::field() ?><input type="hidden" name="method" value="stripe">
         <label class="check-label"><input type="checkbox" name="enabled" value="1" <?= !empty($stripe['enabled']) ? 'checked' : '' ?>> Accept new card registrations</label>
