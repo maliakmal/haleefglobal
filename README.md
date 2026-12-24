@@ -52,6 +52,14 @@ The repository now includes the first training-management foundation: database-b
 
 Run `php bin/expire-unpaid-orders.php` from cron at least hourly. It releases seats held by unpaid bank-transfer orders after their configured payment deadline.
 
+### Stripe card payments (optional)
+
+- Stripe is disabled by default. **Admin → Payment methods** controls the brand-level switch. **Admin → Editions → Payment options** can inherit those methods or restrict an edition to bank transfer, card, both, or neither. An edition cannot override a disabled brand method. V1 uses card-only Stripe Checkout and a two-decimal currency allowlist.
+- Test on an isolated staging site/database with `APP_ENV=staging`, `STRIPE_MODE=test`, and test keys. Production rejects test-mode checkout. Set `APP_URL` to the site's canonical HTTPS origin. Set `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, and optionally `STRIPE_PAYMENT_ALERT_EMAIL` in server secrets (production: shared `.env`). Do not commit credentials or put them in admin fields. Use a separate production signing secret and live API key when explicitly launching live.
+- In Stripe Workbench, create an HTTPS webhook endpoint at `/payments/stripe/webhook` in the same mode/account as the API key. Use **snapshot** events `checkout.session.completed`, `checkout.session.expired`, `checkout.session.async_payment_succeeded`, and `checkout.session.async_payment_failed`. Only a verified, paid session confirms the booking. Keep delivery enabled for existing checkouts even if you hide Stripe for new bookings.
+- Run `php bin/send-registration-emails.php --check-stripe` from the deployed release as the runtime user. This checks configuration without sending anything. Run the existing registration email cron and the unpaid-order expiry cron (prefer every five minutes for card payments). Payment notifications use the verified registration sender; payment exceptions notify the booking contact and the ops address.
+- Check one successful Stripe test payment, a cancelled browser return (resume the same booking), a completed payment without a browser return, a webhook replay, and an expired booking. Verify that bank transfer still works before enabling live card payments. A paid Stripe order does not generate a bank-transfer invoice. Refunds/disputes and manual reconciliation happen in Stripe and require staff follow-up; automatic refund synchronization is not part of V1.
+
 ### Promo codes
 
 Use **Admin → Promo codes** to create a 1–99% discount, enable or disable it, set optional dates and a total-use limit (use `1` for a globally single-use code), and scope it to all programmes or one programme. A private code requires a list of eligible booking-contact emails. This matches the entered email; it does not verify inbox ownership.

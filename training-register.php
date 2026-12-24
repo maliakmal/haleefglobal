@@ -20,7 +20,7 @@ $canQuote = false;
 try {
     $edition = (new TrainingRepository())->findOpenEdition((string) ($_GET['edition'] ?? ''));
     if (!$edition) throw new RuntimeException('This training edition is not currently accepting registrations.');
-    $methods = (new PaymentMethodRegistry())->enabledForBrand((int) $edition['brand_id']);
+    $methods = (new PaymentMethodRegistry())->enabledForEdition($edition);
     if (!$methods) throw new RuntimeException('Registration payments are not configured yet. Please contact Haleef.');
     WebSession::start();
     header('Cache-Control: private, no-store');
@@ -47,6 +47,7 @@ try {
     $error = $exception instanceof PDOException ? 'The booking could not be saved. Please try again.' : $exception->getMessage();
 }
 if (!$edition) http_response_code(404);
+if (!in_array($selectedMethod,array_column($methods,'code'),true)) $selectedMethod = '';
 $rows = $posted ?: [[]];
 $quantity = count($rows);
 $currency = $edition['currency'] ?? '';

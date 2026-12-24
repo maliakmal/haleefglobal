@@ -68,7 +68,7 @@ $icon = static function (string $key): string {
         'award'=>'<circle cx="12" cy="8" r="5"/><path d="m8 12-2 9 6-3 6 3-2-9"/>','pin'=>'<path d="M20 10c0 5-8 12-8 12S4 15 4 10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="2"/>'];
     return '<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7">' . $p[$key] . '</svg>';
 };
-$canBook = $edition && $edition['registration_status'] === 'open' && !Editorial::ended($edition);
+$canBook = $edition && $edition['registration_status'] === 'open' && !Editorial::ended($edition) && $edition['payment_policy'] !== 'none';
 require_once __DIR__ . '/includes/learning-schedule.php';
 require __DIR__ . '/includes/header.php';
 ?>

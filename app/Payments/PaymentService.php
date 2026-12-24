@@ -29,7 +29,7 @@ final class PaymentService
             $orderStatement = $pdo->prepare('SELECT * FROM orders WHERE id = ? FOR UPDATE');
             $orderStatement->execute([$orderId]);
             $order = $orderStatement->fetch();
-            if (!$order || in_array($order['status'], ['cancelled', 'refunded'], true)) {
+            if (!$order || $order['selected_payment_method'] !== 'bank_transfer' || in_array($order['status'], ['cancelled', 'refunded'], true)) {
                 throw new RuntimeException('This order cannot accept a payment.');
             }
 

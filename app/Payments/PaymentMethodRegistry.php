@@ -11,7 +11,26 @@ final class PaymentMethodRegistry
     /** @var array<string, class-string<PaymentMethodInterface>> */
     private const ADAPTERS = [
         'bank_transfer' => BankTransferPaymentMethod::class,
+        'stripe' => StripePaymentMethod::class,
     ];
+
+    public const POLICIES = ['inherit'=>'Use brand settings','both'=>'Bank transfer and card',
+        'bank_transfer'=>'Bank transfer only','stripe'=>'Card only','none'=>'Neither'];
+
+    public static function allows(array $edition, string $code): bool
+    {
+        $policy = $edition['payment_policy'] ?? 'inherit';
+        if (!isset(self::ADAPTERS[$code]) || !in_array($policy,['inherit','both',$code],true)) return false;
+        return $code !== 'stripe' || (StripeApi::configured() && StripeApi::supportsCurrency($edition['currency'])
+            && \Haleef\Orders\RegistrationEmail::configured() && (float)$edition['price'] > 0
+            && \Haleef\Training\Editorial::date($edition,'starts_at')->getTimestamp() > time()+4500);
+    }
+
+    public function enabledForEdition(array $edition): array
+    {
+        return array_values(array_filter($this->enabledForBrand((int)$edition['brand_id']),
+            static fn(array $method): bool => self::allows($edition,$method['code'])));
+    }
 
     public function enabledForBrand(int $brandId): array
     {

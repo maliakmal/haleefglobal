@@ -74,11 +74,11 @@ final class RegistrationEmail
     {
         $payload = [
             'sender'=>['email'=>self::sender(),'name'=>'Haleef Learning'],
-            'replyTo'=>['email'=>Invoices::issuer()['email']],
+            'replyTo'=>['email'=>$job['reply_to'] ?? Invoices::issuer()['email']],
             'to'=>[['email'=>$job['recipient']]],
             'subject'=>$job['subject'],'textContent'=>$job['body'],
             'htmlContent'=>$job['html_body'] ?? ('<html><body><p>' . nl2br(htmlspecialchars($job['body'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8')) . '</p></body></html>'),
-            'tags'=>['haleef-registration'],
+            'tags'=>[$job['tag'] ?? 'haleef-registration'],
         ];
         if ($job['attach_invoice']) {
             if (!is_string($job['pdf']) || !str_starts_with($job['pdf'],'%PDF-')) throw new RuntimeException('Invoice attachment unavailable.');
