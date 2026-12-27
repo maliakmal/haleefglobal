@@ -53,6 +53,10 @@ require __DIR__ . '/includes/header.php';
 <?php if ($isStripe && $order['stripe_live_mode'] !== null && !(bool)$order['stripe_live_mode']): ?>
 <p><strong>Stripe test booking.</strong> No real money is collected.</p>
 <?php endif; ?>
+<?php if ($order['vat']): $vat = $order['vat']; ?>
+<p>Sold by <?= e($vat['seller']) ?> · Net <?= e(\Haleef\Support\MoneyDisplay::format($vat['net_cents']/100,$order['currency'])) ?> ·
+    <?= $vat['treatment'] === 'reverse_charge' ? 'VAT: reverse charge' : 'VAT: ' . e(\Haleef\Support\MoneyDisplay::format($vat['vat_cents']/100,$order['currency'])) ?></p>
+<?php endif; ?>
 <?php if ($isStripe && $order['stripe_review_reason']): ?>
 <div class="confirmation-panel"><h2>Your card payment is being reviewed</h2><p>Please don’t pay again. Contact Haleef with your booking reference if you need help.</p></div>
 <?php elseif ($isStripe && $order['status'] === 'pending_payment'): ?>
@@ -72,11 +76,11 @@ require __DIR__ . '/includes/header.php';
     $promoMoney = static fn(float $value): string => \Haleef\Support\MoneyDisplay::format($value, $order['currency']); ?>
 <section class="booking-invoice" aria-label="Promo discount">
     <p>Subtotal: <?= e($promoMoney((float)$order['subtotal'])) ?><br>
-       Promo code <?= e($order['promo_code']) ?>: −<?= e($promoMoney((float)$order['subtotal'] - (float)$order['total'])) ?><br>
+       Promo code <?= e($order['promo_code']) ?>: −<?= e($promoMoney((float)$order['subtotal'] - ($order['vat'] ? $order['vat']['net_cents']/100 : (float)$order['total']))) ?><br>
        <strong>Total: <?= e($promoMoney((float)$order['total'])) ?></strong></p>
 </section>
 <?php endif; ?>
-<?php if ($order['selected_payment_method'] === 'bank_transfer'): ?>
+<?php if ($order['selected_payment_method'] === 'bank_transfer' && !$order['vat']): ?>
 <section class="booking-invoice" aria-labelledby="booking-invoice-heading">
     <h3 id="booking-invoice-heading">Bank transfer invoice</h3>
     <?php if ($order['invoice_number'] && Invoices::sessionOrderId($order['order_number']) === (int)$order['id']): ?>

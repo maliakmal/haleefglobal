@@ -24,12 +24,6 @@ final class OrderService
         $paymentCode = is_string($input['payment_method'] ?? null) ? trim($input['payment_method']) : '';
 
         $method = $this->paymentMethods->enabledMethod((int) $edition['brand_id'], $paymentCode);
-        $issueInvoice = $paymentCode === 'bank_transfer' && Invoices::enabled();
-        $billingAddress = $issueInvoice ? Invoices::billingAddress($input['billing_address'] ?? '') : '';
-        if ($issueInvoice && !RegistrationEmail::configured()) {
-            error_log('Bank transfer invoices enabled without a Brevo registration sender.');
-            throw new RuntimeException('Bank transfer registration is temporarily unavailable. Please contact Haleef.');
-        }
         $publicToken = bin2hex(random_bytes(32));
         $pdo = Database::connection();
         $pdo->beginTransaction();
@@ -42,6 +36,13 @@ final class OrderService
                 throw new RuntimeException('Registration for this edition has closed.');
             }
             if (!PaymentMethodRegistry::allows($lockedEdition,$paymentCode)) throw new RuntimeException('This payment method is not available for this edition.');
+            $usesVat = VatCheckout::applies($lockedEdition);
+            $issueInvoice = !$usesVat && $paymentCode === 'bank_transfer' && Invoices::enabled();
+            $billingAddress = $issueInvoice ? Invoices::billingAddress($input['billing_address'] ?? '') : '';
+            if ($issueInvoice && !RegistrationEmail::configured()) {
+                error_log('Bank transfer invoices enabled without a Brevo registration sender.');
+                throw new RuntimeException('Bank transfer registration is temporarily unavailable. Please contact Haleef.');
+            }
             $unitCents = Delegates::cents((string)$lockedEdition['price']);
             $subtotalCents = $unitCents * $quantity;
             if ($subtotalCents > 999999999999) throw new RuntimeException('This group total is too large. Please contact Haleef to book.');
@@ -55,6 +56,20 @@ final class OrderService
                 }
             }
             $totalCents = $subtotalCents - ($promo['discount'] ?? 0);
+            $vat = null;
+            if ($usesVat) {
+                $vat = VatCheckout::confirmed($_SESSION['training_vat_quote'] ?? null,$input['vat_quote'] ?? null,$lockedEdition,
+                    VatCheckout::billing(is_array($input['billing'] ?? null) ? $input['billing'] : []),
+                    $totalCents,$quantity,$promoCode,PromoCodes::contactEmail($contact['email']));
+                $totalCents = $vat['gross_cents'];
+                if ($paymentCode === 'bank_transfer') {
+                    $config = $method['configuration'];
+                    if (!VatCheckout::allowsBankTransfer() || !str_starts_with(strtoupper(trim($config['iban'] ?? '')),'HU') ||
+                        empty($config['bank_name']) || ($config['account_name'] ?? null) !== VatCheckout::SELLER) {
+                        throw new RuntimeException('Bank transfer details are not ready for this seller. Please choose card or request an invoice review.');
+                    }
+                }
+            }
             if ($paymentCode==='stripe' && ($totalCents < 1 || $totalCents > 99999999)) {
                 throw new RuntimeException('This booking total is not available for card payment. Choose bank transfer if available or contact Haleef.');
             }
@@ -102,6 +117,12 @@ final class OrderService
             }
             $orderNumber = sprintf('HL-%s-%06d', date('Y'), $orderId);
             $pdo->prepare('UPDATE orders SET order_number = ? WHERE id = ?')->execute([$orderNumber, $orderId]);
+            if ($vat !== null) {
+                if ($paymentCode === 'bank_transfer') {
+                    $vat['bank'] = $method['adapter']->customerInstructions($method['configuration'],['order_number'=>$orderNumber]);
+                }
+                $pdo->prepare('UPDATE orders SET vat_snapshot=? WHERE id=?')->execute([json_encode($vat,JSON_THROW_ON_ERROR),$orderId]);
+            }
             if ($paymentCode==='stripe') StripeCheckout::reserve($pdo,$orderId,$now->getTimestamp());
 
             $attendeeStatement = $pdo->prepare(
@@ -145,6 +166,7 @@ final class OrderService
             }
 
             $pdo->commit();
+            if ($vat !== null) unset($_SESSION['training_vat_quote']);
             return $order;
         } catch (Throwable $exception) {
             if ($pdo->inTransaction()) {
@@ -182,10 +204,11 @@ final class OrderService
         }
 
         $method = $this->paymentMethods->configuredMethod((int) $order['brand_id'], (string) $order['selected_payment_method']);
+        $order['vat'] = $order['vat_snapshot'] ? json_decode($order['vat_snapshot'],true,512,JSON_THROW_ON_ERROR) : null;
         $order['payment_method'] = $method;
         $order['payment_instructions'] = $order['invoice_number']
             ? json_decode($order['payment_snapshot'], true, 512, JSON_THROW_ON_ERROR)
-            : $method['adapter']->customerInstructions($method['configuration'], $order);
+            : ($order['vat']['bank'] ?? $method['adapter']->customerInstructions($method['configuration'], $order));
         return $order;
     }
 }
