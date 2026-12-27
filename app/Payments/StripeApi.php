@@ -59,7 +59,8 @@ final class StripeApi
 
     public static function request(string $path, ?array $fields = null, ?string $key = null): array
     {
-        if (!self::configured() || !preg_match('~\A/checkout/sessions(?:/cs_[A-Za-z0-9_]{1,240})?\z~', $path)) {
+        $taxRequest = $path === '/tax/calculations' && $fields !== null;
+        if (!self::configured() || (!$taxRequest && !preg_match('~\A/checkout/sessions(?:/cs_[A-Za-z0-9_]{1,240})?\z~', $path))) {
             throw new RuntimeException('Card payments are temporarily unavailable.');
         }
         $curl = curl_init('https://api.stripe.com/v1' . $path);
@@ -77,7 +78,7 @@ final class StripeApi
             $status = (int)curl_getinfo($curl, CURLINFO_RESPONSE_CODE);
             $data = is_string($response) && $status >= 200 && $status < 300 ? json_decode($response, true) : null;
             if (!is_array($data)) {
-                error_log('Stripe Checkout request did not complete (HTTP ' . $status . ').');
+                error_log(($path === '/tax/calculations' ? 'Stripe Tax calculation' : 'Stripe Checkout request') . ' did not complete (HTTP ' . $status . ').');
                 throw new RuntimeException('Could not open card checkout. Please try again from this booking.');
             }
             return $data;

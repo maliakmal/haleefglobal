@@ -11,6 +11,16 @@ if (delegateForm) {
     const cards = () => [...list.querySelectorAll('[data-delegate]')];
     add.hidden = false;
 
+    function hideVatQuote() {
+        const submit = delegateForm.querySelector('[data-tax-submit]');
+        if (!submit || submit.name !== 'confirm_tax') return;
+        delegateForm.elements.vat_quote.value = '';
+        delegateForm.querySelector('[data-tax-breakdown]').hidden = true;
+        delegateForm.querySelector('[data-tax-payment]').hidden = true;
+        submit.name = 'review_tax';
+        submit.textContent = 'Review VAT and total';
+    }
+
     function refresh() {
         const rows = cards();
         rows.forEach((row, index) => {
@@ -36,6 +46,7 @@ if (delegateForm) {
     }
 
     delegateForm.addEventListener('input', event => {
+        if (event.target.name !== 'payment_method') hideVatQuote();
         if (event.target.name !== 'promo_code' && event.target.name !== 'delegates[0][email]') return;
         if (!rate.value) return;
         rate.value = '';
@@ -47,6 +58,7 @@ if (delegateForm) {
         const newRow = template.content.cloneNode(true);
         const input = newRow.querySelector('input');
         list.append(newRow);
+        hideVatQuote();
         refresh();
         status.textContent = add.disabled ? `Delegate added. The limit is ${limit} per booking.` : 'Delegate added.';
         input.focus();
@@ -57,6 +69,7 @@ if (delegateForm) {
         const card = remove.closest('[data-delegate]');
         const next = card.nextElementSibling;
         card.remove();
+        hideVatQuote();
         refresh();
         status.textContent = 'Delegate removed.';
         (next?.querySelector('[data-remove-delegate]') || add).focus();

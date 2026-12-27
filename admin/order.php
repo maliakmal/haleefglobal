@@ -40,6 +40,7 @@ $statement = $pdo->prepare("SELECT o.*,t.title,e.starts_at,e.ends_at,e.timezone,
 $statement->execute([$orderId]);
 $order = $statement->fetch();
 if (!$order) { http_response_code(404); require dirname(__DIR__) . '/not-found.php'; exit; }
+$vat = $order['vat_snapshot'] ? json_decode($order['vat_snapshot'],true,512,JSON_THROW_ON_ERROR) : null;
 $stripeReview = null;
 if ($order['selected_payment_method'] === 'stripe') {
     $review = $pdo->prepare('SELECT review_reason FROM stripe_checkouts WHERE order_id=?');
@@ -79,6 +80,15 @@ require __DIR__ . '/_header.php';
 <?php if ($order['stripe_live_mode'] !== null && !(bool)$order['stripe_live_mode']): ?>
 <div class="admin-alert">Stripe test booking. No real money was collected.</div>
 <?php endif; ?>
+<?php if ($vat): $buyer = $vat['billing']; $money = static fn(int $cents): string => \Haleef\Support\MoneyDisplay::format($cents/100,$vat['currency']); ?>
+<section class="admin-panel"><h2>VAT and billing for manual invoicing</h2>
+    <p><?= e($vat['seller']) ?> · <?= e($vat['mode'] === 'test' ? 'Test quote — do not invoice' : 'Live quote') ?></p>
+    <p><?= e($buyer['name']) ?> · <?= e($buyer['line1']) ?>, <?= e($buyer['postal_code'] . ' ' . $buyer['city'] . ', ' . $buyer['country']) ?></p>
+    <?php if ($buyer['vat_id'] !== ''): ?><p>VAT ID: <?= e($buyer['vat_id']) ?><?= $vat['vat_verified_at'] ? ' · verified in VIES' : '' ?></p><?php endif; ?>
+    <p>Net <?= e($money($vat['net_cents'])) ?> · <?= $vat['treatment'] === 'reverse_charge' ? 'VAT: reverse charge' : 'VAT: ' . e($money($vat['vat_cents']) . ' (' . $vat['rate_percent'] . '%)') ?> · Total <?= e($money($vat['gross_cents'])) ?></p>
+    <p>Stripe Tax quote: <?= e($vat['calculation_id']) ?></p>
+</section>
+<?php endif; ?>
 <div class="order-heading"><div><span class="status status-<?= e($order['status']) ?>"><?= e(str_replace('_',' ',$order['status'])) ?></span><h2><?= e($order['title']) ?></h2><p><?= e(date('d M Y',strtotime($order['starts_at']))) ?> – <?= e(date('d M Y',strtotime($order['ends_at']))) ?> · <?= e($order['timezone']) ?></p></div><div class="order-total"><span>Order total · <?= (int)$order['quantity'] ?> <?= (int)$order['quantity'] === 1 ? 'delegate' : 'delegates' ?></span><strong><?= e(\Haleef\Support\MoneyDisplay::format((float)$order['total'], $order['currency'])) ?></strong><small>Outstanding <?= e(\Haleef\Support\MoneyDisplay::format($outstanding, $order['currency'])) ?></small></div></div>
 <section class="admin-panel"><form class="admin-list-filter" method="get" action="<?= e($listUrl) ?>">
 <label>Order list<select name="list"><?php foreach (['delegates'=>'Delegates','payments'=>'Payments','emails'=>'Registration email jobs'] as $key=>$label): ?><option value="<?= e($key) ?>" <?= $key===$selectedList?'selected':'' ?>><?= e($label) ?></option><?php endforeach; ?></select></label>
@@ -88,7 +98,7 @@ require __DIR__ . '/_header.php';
 <div><?php if ($order['selected_payment_method'] === 'bank_transfer'): ?><section class="admin-panel admin-form-panel"><span>Manual payment</span><h2>Record bank transfer</h2><?php if ($outstanding <= 0): ?><div class="admin-alert admin-alert-success">This order is fully paid.</div><?php else: ?><form method="post" enctype="multipart/form-data"><?= Csrf::field() ?><label>Bank reference<input name="reference" required></label><label>Amount received<input type="number" name="amount" min="0.01" step="0.01" max="<?= e((string)$outstanding) ?>" value="<?= e(number_format($outstanding,2,'.','')) ?>" required></label><label>Transfer confirmation<input type="file" name="evidence" accept="application/pdf,image/jpeg,image/png,image/webp" required><small>PDF, JPG, PNG or WebP. Maximum size is configured on the server.</small></label><button type="submit">Mark payment received</button></form><?php endif; ?></section><?php else: ?><section class="admin-panel"><h2>Stripe Checkout</h2><?php if ($stripeReview): ?><div class="admin-alert admin-alert-error">Payment needs review: <?= e(str_replace('_', ' ', $stripeReview)) ?>. Reconcile in Stripe before confirming or refunding.</div><?php endif; ?><p>Verified card payments are recorded automatically. Do not enter a manual bank transfer for this booking.</p></section><?php endif; ?><section class="admin-panel"><div class="panel-heading"><div><span>Audit trail</span><h2>Payments</h2></div></div><?php if(!$visible['payments']): ?><div class="admin-empty">No payments recorded.</div><?php else: ?><?php foreach($visible['payments'] as $payment): ?><div class="payment-row"><div><strong><?= e(\Haleef\Support\MoneyDisplay::format((float)$payment['amount'], $payment['currency'])) ?></strong><span><?= e($payment['provider_reference']) ?></span></div><div><span class="status status-<?= e($payment['status']) ?>"><?= e($payment['status']) ?></span><?php if($payment['evidence_id']): ?><a href="/admin/payment-evidence/<?= (int)$payment['evidence_id'] ?>"><?= e($payment['original_name']) ?></a><?php endif; ?></div></div><?php endforeach; ?><?php endif; ?></section></div></div>
 <?php if (!empty($order['promo_code'])): ?>
 <section class="admin-panel"><h2>Promo discount</h2><p><?= e($order['promo_code']) ?>:
-    <?= e(\Haleef\Support\MoneyDisplay::format((float)$order['subtotal'] - (float)$order['total'], $order['currency'])) ?> off
+    <?= e(\Haleef\Support\MoneyDisplay::format((float)$order['subtotal'] - ($vat ? $vat['net_cents']/100 : (float)$order['total']), $order['currency'])) ?> off
     <?= e(\Haleef\Support\MoneyDisplay::format((float)$order['subtotal'], $order['currency'])) ?> subtotal.</p>
 </section>
 <?php endif; ?>
@@ -105,6 +115,8 @@ require __DIR__ . '/_header.php';
         <form method="post"><?= Csrf::field() ?><input type="hidden" name="action" value="retry_registration_email"><input type="hidden" name="job_id" value="<?= (int)$job['id'] ?>"><button type="submit">Retry email</button></form>
         <?php endif; ?></div></div>
     <?php endforeach; ?>
+    <?php elseif ($vat): ?>
+    <h2>Bank transfer invoice</h2><p>Issue live VAT invoices in Billingo using the saved breakdown above. No website PDF was generated.</p>
     <?php else: ?>
     <div class="panel-heading"><div><h2>Bank transfer invoice</h2></div></div>
     <p>No automatic invoice was issued for this booking. Nothing is queued to send for this order.</p>

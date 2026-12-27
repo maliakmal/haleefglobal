@@ -1,0 +1,10 @@
+# VAT checkout pilot
+
+This is opt-in for one live-online EUR edition sold by **Halef Global Kft.** Existing editions and legacy orders are unchanged. Billingo is manual in this phase.
+
+1. In Stripe Tax, confirm the legal entity, Hungarian address, applicable active VAT registrations and product tax code for the event. Do not infer registrations from a zero result. The Stripe API key needs access to Tax Calculations as well as Checkout if taking card payments.
+2. In the shared `.env`, set `VAT_CHECKOUT_EDITION_ID` to the edition's numeric ID and `VAT_CHECKOUT_TAX_CODE` to the approved `txcd_…` code. Use the existing admin-only Stripe sandbox to test card quotes. Production does not offer bank transfer when Stripe is in test mode. In a disposable non-production install, use fake bank details for testing.
+3. Before opening live registration, check a Hungarian buyer, an EU consumer in a configured destination, and a verified EU business. An invalid/unavailable VIES response, unexpected tax result (including unregistered jurisdictions), non-EU buyer or unsupported product goes to the contact form for manual invoice review, without creating an order or exposing payment details. Authorize the bank method only once its beneficiary is exactly `Halef Global Kft.` and the Hungarian IBAN and bank name have been verified.
+4. For live VAT bookings, use **Admin → Orders → VAT and billing for manual invoicing** to issue the appropriate document in Billingo. The old site-generated bank invoice and associated registration email are not used for these bookings. Bank transfer is still reconciled in the existing admin flow. This change calculates VAT but does not post Stripe Tax Transactions, submit returns or send Billingo/NAV documents automatically; track confirmed sales and corrections using your invoicing and reconciliation process.
+
+To stop the pilot, close the edition to new registrations before clearing the VAT setting; simply removing the ID reverts new orders to legacy pricing. Existing orders retain the saved VAT amounts and bank instructions. Never change live keys or mode with unresolved card sessions.

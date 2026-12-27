@@ -6,7 +6,7 @@ if (PHP_SAPI !== 'cli' || getenv('DB_DATABASE') !== 'haleef_test' || getenv('DB_
 
 require dirname(__DIR__) . '/includes/bootstrap.php';
 
-use Haleef\Orders\{OrderService, RegistrationEmail};
+use Haleef\Orders\{OrderService, PromoCodes, RegistrationEmail, VatCheckout};
 use Haleef\Payments\{PaymentMethodRegistry, StripeApi, StripeCheckout, StripePaymentEmails};
 use Haleef\Support\Database;
 use Haleef\Training\TrainingRepository;
@@ -157,3 +157,53 @@ $sent=StripePaymentEmails::process($pdo,static function(array $job) use (&$kinds
 $expect($sent===5 && $kinds===['confirmation','customer_review','ops_review','customer_review','ops_review'],'Send one confirmation and two notices per review');
 $expect(StripePaymentEmails::process($pdo,static fn()=>throw new RuntimeException('Already sent'))===0,'No immediate mail replay');
 echo "Stripe webhook, policy, ledger and email checks passed.\n";
+
+putenv('VAT_CHECKOUT_EDITION_ID=1');
+putenv('VAT_CHECKOUT_TAX_CODE=txcd_12345678');
+$pdo->exec("UPDATE training_editions SET payment_policy='both',capacity=NULL WHERE id=1");
+$pdo->prepare("UPDATE payment_methods SET config_json=? WHERE code='bank_transfer'")
+    ->execute([json_encode(['account_name'=>VatCheckout::SELLER,'bank_name'=>'Fixture Bank','iban'=>'HU0000000000'])]);
+$billing = ['type'=>'individual','name'=>'Fixture','country'=>'HU','line1'=>'Fixture Street','city'=>'Budapest','postal_code'=>'1011','vat_id'=>''];
+$calculation = static fn(string $country, int $tax, string $reason): array => [
+    'id'=>'taxcalc_fixture','currency'=>'eur','expires_at'=>time()+3600,'amount_total'=>119900+$tax,
+    'customer_details'=>['address'=>['country'=>$country]],
+    'tax_amount_exclusive'=>$tax,'tax_amount_inclusive'=>0,
+    'tax_breakdown'=>[['amount'=>$tax,'taxability_reason'=>$reason,
+        'tax_rate_details'=>['country'=>$country,'tax_type'=>'vat','percentage_decimal'=>'27.0']]],
+];
+$email = PromoCodes::contactEmail($delegates[0]['email']);
+$quote = static fn(array $buyer, callable $verify, callable $calculate): array => VatCheckout::quote(
+    $edition(),VatCheckout::billing($buyer),119900,1,'',$email,$verify,$calculate);
+$fails = static function (callable $attempt, string $message) use ($expect): void {
+    try {
+        $attempt();
+    } catch (RuntimeException $error) {
+        $expect(str_contains($error->getMessage(),$message),'Unexpected rejection: ' . $error->getMessage());
+        return;
+    }
+    throw new LogicException('Expected to reject: ' . $message);
+};
+$company = array_replace($billing,['type'=>'company','country'=>'DE','vat_id'=>'DE123456789']);
+$fails(static fn()=> $quote($company,static fn()=>false,static fn()=>throw new LogicException('Unverified ID reached Stripe')),
+    'couldn’t verify');
+$reverse = $quote($company,static fn($prefix,$id)=>$prefix==='DE' && $id==='123456789',
+    static fn($fields)=>($fields['customer_details']['tax_ids'][0]['value'] ?? '') === 'DE123456789'
+        ? $calculation('DE',0,'reverse_charge') : throw new LogicException('Verified ID was not sent'));
+$expect($reverse['snapshot']['gross_cents']===119900 && $reverse['snapshot']['treatment']==='reverse_charge','Verified reverse charge');
+$fails(static fn()=> $quote($billing,static fn()=>false,static fn()=> $calculation('HU',0,'not_collecting')),VatCheckout::REVIEW);
+$domestic = static fn()=> $quote($billing,static fn()=>false,static fn()=> $calculation('HU',32373,'standard_rated'));
+$input = ['billing'=>$billing,'delegates'=>[$delegates[0]],'payment_method'=>'bank_transfer'];
+$fails(static fn()=> $service->create($edition(),$input),'Review the VAT');
+$q = $domestic();
+$_SESSION['training_vat_quote'] = $q;
+$fails(static fn()=> $service->create($edition(),['billing'=>array_replace($billing,['city'=>'Changed']),'vat_quote'=>$q['token']]+$input),'Review the VAT');
+$bank = $service->create($edition(),['vat_quote'=>$q['token']]+$input);
+$q = $domestic();
+$_SESSION['training_vat_quote'] = $q;
+$card = $service->create($edition(),['payment_method'=>'stripe','vat_quote'=>$q['token']]+$input);
+$start($card,'cs_test_vat',152273);
+$saved = $service->findByPublicToken($bank['public_token']);
+$expect($card['total_cents']===152273 && $bank['total_cents']===152273
+    && $saved['vat']['vat_cents']===32373 && $saved['payment_instructions']['iban']==='HU0000000000'
+    && $saved['invoice_number']===null,'Card and bank use the same reviewed gross; VAT invoices are manual');
+echo "VAT quote, review gates and payment parity checks passed.\n";
